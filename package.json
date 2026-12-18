@@ -1,0 +1,37 @@
+{
+  "name": "kory-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KORY AI desktop and web app",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/index.cjs",
+    "desktop": "electron .",
+    "dist:win": "npm run build && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.16",
+    "vite": "^6.0.5"
+  },
+  "build": {
+    "appId": "ai.kory.desktop",
+    "productName": "KORY AI",
+    "directories": { "output": "release" },
+    "files": ["dist/**", "electron/**", "server/**", "package.json"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": { "oneClick": true, "perMachine": false, "allowToChangeInstallationDirectory": true }
+  }
+}

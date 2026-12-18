@@ -1,0 +1,25 @@
+const MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Метод не поддерживается.' });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(503).json({ error: 'На Vercel не задан GEMINI_API_KEY в Environment Variables.' });
+  const { history, systemPrompt, attachments = [], model: requestedModel } = req.body || {};
+  if (!Array.isArray(history) || !history.length) return res.status(400).json({ error: 'История сообщений пуста или имеет неверный формат.' });
+  const model = requestedModel === MODEL ? requestedModel : MODEL;
+  const contents = history.map((msg, index) => {
+    const parts = [{ text: String(msg.text || '').slice(0, 100000) }];
+    if (index === history.length - 1) for (const file of Array.isArray(attachments) ? attachments.slice(0, 5) : []) {
+      if (file.type === 'image' && file.dataUrl) { const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/.exec(file.dataUrl); if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } }); }
+      else if (file.type === 'text' && file.content) parts.push({ text: `\n\n[File: ${String(file.name || 'file').slice(0, 200)}]\n${String(file.content).slice(0, 100000)}` });
+    }
+    return { role: msg.role === 'user' ? 'user' : 'model', parts };
+  });
+  try {
+    const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify({ contents, systemInstruction: { parts: [{ text: String(systemPrompt || 'You are KORY AI. Answer in the user language.') }] } }) });
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) { const hints = { 400: ' Проверьте модель и формат запроса.', 401: ' Проверьте GEMINI_API_KEY.', 403: ' Проверьте доступ ключа к Gemini API.', 404: ' Модель недоступна для этого ключа.', 429: ' Превышена квота Gemini.' }; return res.status([400, 401, 403, 404, 429].includes(upstream.status) ? upstream.status : 502).json({ error: `${payload?.error?.message || 'Ошибка Google Gemini.'}${hints[upstream.status] || ''}` }); }
+    const text = payload?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+    if (!text) return res.status(502).json({ error: 'Gemini вернул пустой ответ.' });
+    return res.status(200).json({ text, model });
+  } catch { return res.status(502).json({ error: 'Не удалось подключиться к Google Gemini.' }); }
+}
