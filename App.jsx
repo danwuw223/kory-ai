@@ -265,7 +265,8 @@ const KORY_MODES = [
 ];
 
 const MODELS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tag: 'Google', desc: 'Google Gemini model. Requires a valid server-side API key.' }
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', tag: 'Google', desc: 'Google Gemini model.' },
+  { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash', tag: 'DeepSeek', desc: 'DeepSeek fast reasoning model. Requires DEEPSEEK_API_KEY.' }
 ];
 
 // ==========================================
@@ -491,7 +492,7 @@ export default function App() {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: selectedModel, history, systemPrompt, attachments: attList })
+      body: JSON.stringify({ model: selectedModel, history, messages: history, systemPrompt, attachments: attList })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -517,7 +518,10 @@ export default function App() {
     };
 
     let targetId = activeChatId;
-    let nextMsgs = [];
+    // Build the request history synchronously. React state setters are async,
+    // so deriving nextMsgs inside setChats could send an empty history to /api/chat.
+    const existingChat = targetId ? chats.find((c) => c.id === targetId) : null;
+    let nextMsgs = existingChat ? [...existingChat.messages, userMsg] : [userMsg];
 
     if (!targetId) {
       targetId = `chat_${Date.now()}`;
@@ -531,12 +535,10 @@ export default function App() {
       };
       setChats((prev) => [newChat, ...prev]);
       setActiveChatId(targetId);
-      nextMsgs = [userMsg];
     } else {
       setChats((prev) =>
         prev.map((c) => {
           if (c.id === targetId) {
-            nextMsgs = [...c.messages, userMsg];
             return { ...c, messages: nextMsgs, mode, updatedAt: Date.now() };
           }
           return c;
